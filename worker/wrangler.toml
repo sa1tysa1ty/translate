@@ -13,11 +13,11 @@ enabled = true
 # create a KV namespace (Storage & Databases → KV → Create).
 [[kv_namespaces]]
 binding = "USAGE"
-id = "PASTE_YOUR_KV_NAMESPACE_ID_HERE"
+id = "229a5980a89842bf9a492cd1fc14eb0e"
 
 [vars]
 # Which web pages may call this Worker (your GitHub Pages address, no trailing slash).
-ALLOWED_ORIGINS = "https://YOUR-GITHUB-NAME.github.io"
+ALLOWED_ORIGINS = "https://sa1tysa1ty.github.io"
 # Model and thinking effort. claude-opus-5-5 is stronger but about 2x the price.
 MODEL = "claude-sonnet-5-5"
 EFFORT = "medium"
