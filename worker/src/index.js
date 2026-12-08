@@ -14,7 +14,19 @@ export default {
 
     const url = new URL(request.url);
     try {
-      if (url.pathname === "/api/health") return json({ ok: true }, 200, cors);
+      if (url.pathname === "/api/health") {
+        // Self-check: shows whether the settings reached the Worker, never their values.
+        const names = [...parseCodes(env).values()];
+        return json({
+          ok: true,
+          version: "2026-12-08b",
+          api_key_set: Boolean(env.ANTHROPIC_API_KEY),
+          access_codes_set: Boolean(env.ACCESS_CODES),
+          users_count: names.length,
+          kv_bound: Boolean(env.USAGE),
+          allowed_origins: env.ALLOWED_ORIGINS || "",
+        }, 200, cors);
+      }
       if (request.method !== "POST") return json({ error: "Not found" }, 404, cors);
       if (!cors["Access-Control-Allow-Origin"]) return json({ error: "此网址未获授权使用本服务。" }, 403, cors);
 
@@ -58,6 +70,7 @@ async function checkCode(code, ip, env) {
   if (fails >= 10) return { error: "尝试次数过多，请一小时后再试。", status: 429 };
 
   const codes = parseCodes(env);
+  if (codes.size === 0) return { error: "服务器没有读到 ACCESS_CODES 设置，请检查 Cloudflare 的 Variables and Secrets。", status: 500 };
   let name = null;
   const typed = typeof code === "string" ? code.trim().replace(/^.*[:\uff1a]/, "") : "";
   for (const [c, n] of codes) if (typed && safeEqual(typed, c)) name = n;
