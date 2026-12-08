@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>学术翻译 · EN / FR / DE → 中文</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<script src="config.js"></script>
+<style>
+  :root {
+    --bg: #f7f5f0; --panel: #ffffff; --ink: #222; --muted: #6b665c;
+    --line: #e2ddd2; --accent: #7a3e2b; --accent-ink: #fff; --warn: #a33;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1a18; --panel: #24231f; --ink: #e9e6df; --muted: #a39d90;
+      --line: #3a3833; --accent: #d08a6c; --accent-ink: #1b1a18; --warn: #f08a8a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.7 "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif; }
+  header { padding: 20px 24px 8px; max-width: 1280px; margin: 0 auto;
+    display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: .02em; }
+  .sub { color: var(--muted); font-size: 14px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 8px 24px 40px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  #login { max-width: 420px; margin: 60px auto; }
+  #login p { margin-top: 0; color: var(--muted); font-size: 15px; }
+  input[type=password], input[type=text], select, textarea {
+    font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 10px; width: 100%; }
+  textarea { min-height: 52vh; resize: vertical; font-family: Georgia, "Times New Roman", serif; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; padding: 8px 16px;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); }
+  button.ghost { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+  .row label { font-size: 14px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .row select { width: auto; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } textarea { min-height: 30vh; } }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .panel-head h2 { font-size: 16px; margin: 0; }
+  #output { min-height: 52vh; max-height: 80vh; overflow: auto; padding: 4px 4px 4px 2px; }
+  #output h1, #output h2, #output h3 { font-size: 17px; margin: 1.2em 0 .4em; }
+  #output blockquote { margin: .6em 0; padding-left: 12px; border-left: 3px solid var(--line); color: var(--muted);
+    font-family: Georgia, "Times New Roman", serif; }
+  #output p { margin: .6em 0; }
+  .status { font-size: 14px; color: var(--muted); min-height: 1.5em; }
+  .error { color: var(--warn); }
+  .hint { font-size: 13px; color: var(--muted); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>学术翻译</h1>
+    <div class="sub">人文社科文献 · 英 / 法 / 德 → 简体中文</div>
+  </div>
+  <div class="sub" id="who"></div>
+</header>
+
+<main>
+  <section id="login" class="card">
+    <h2 style="margin-top:0;font-size:18px">输入访问码</h2>
+    <p>访问码由网站主人提供，请勿外传。</p>
+    <form id="loginForm">
+      <input type="password" id="code" autocomplete="current-password" placeholder="访问码" required>
+      <div class="row"><button type="submit" id="loginBtn">进入</button></div>
+      <div class="status" id="loginStatus"></div>
+    </form>
+  </section>
+
+  <section id="app" class="hidden">
+    <div class="row">
+      <label>原文语言
+        <select id="lang">
+          <option value="auto">自动识别</option>
+          <option value="en">英语</option>
+          <option value="fr">法语</option>
+          <option value="de">德语</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="bilingual"> 原文 / 译文对照</label>
+      <label><input type="checkbox" id="notes" checked> 附术语与译者说明</label>
+      <label class="ghost-file">
+        <input type="file" id="file" accept=".txt,.md,text/plain" class="hidden">
+        <button type="button" class="ghost" onclick="document.getElementById('file').click()">打开 .txt / .md 文件</button>
+      </label>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="panel-head">
+          <h2>原文</h2>
+          <span class="hint" id="count">0 字符</span>
+        </div>
+        <textarea id="source" placeholder="把要翻译的段落、文章或章节粘贴在这里。长文会自动按段落分批翻译。"></textarea>
+        <div class="row">
+          <button id="go">翻译</button>
+          <button id="stop" class="ghost hidden">停止</button>
+          <span class="status" id="status"></span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="panel-head">
+          <h2>译文</h2>
+          <span>
+            <button class="ghost" id="copy" disabled>复制</button>
+            <button class="ghost" id="download" disabled>下载 .md</button>
+          </span>
+        </div>
+        <div id="output"></div>
+      </div>
+    </div>
+    <p class="hint">提示：PDF 请先复制文字再粘贴，并检查换行与连字符。译文由 AI 生成，引用前请对照原文核对。每人每天有次数上限，长文每一批算一次。</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  const API = (window.TRANSLATE_API || "").replace(/\/$/, "");
+  const CHUNK = 8000;              // characters per request
+  const $ = (id) => document.getElementById(id);
+  let code = localStorage.getItem("tr_code") || "";
+  let markdown = "";
+  let controller = null;
+
+  // ---------- login ----------
+  async function login(c) {
+    $("loginStatus").textContent = "验证中…";
+    $("loginStatus").className = "status";
+    try {
+      const r = await fetch(API + "/api/login", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: c }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || "登录失败");
+      code = c;
+      localStorage.setItem("tr_code", c);
+      $("login").classList.add("hidden");
+      $("app").classList.remove("hidden");
+      showWho(data.name, data.remaining);
+    } catch (e) {
+      localStorage.removeItem("tr_code");
+      $("login").classList.remove("hidden");
+      $("app").classList.add("hidden");
+      $("loginStatus").textContent = e.message === "Failed to fetch" ? "无法连接服务器。" : e.message;
+      $("loginStatus").className = "status error";
+    }
+  }
+  function showWho(name, remaining) {
+    $("who").innerHTML = "";
+    const span = document.createElement("span");
+    span.textContent = `${name} · 今日剩余 ${remaining} 次 · `;
+    const out = document.createElement("a");
+    out.href = "#"; out.textContent = "退出";
+    out.onclick = (e) => { e.preventDefault(); localStorage.removeItem("tr_code"); location.reload(); };
+    $("who").append(span, out);
+  }
+  $("loginForm").onsubmit = (e) => { e.preventDefault(); login($("code").value.trim()); };
+  if (code) login(code);
+
+  // ---------- input ----------
+  $("source").oninput = () => { $("count").textContent = $("source").value.length + " 字符"; };
+  $("file").onchange = async () => {
+    const f = $("file").files[0];
+    if (!f) return;
+    $("source").value = await f.text();
+    $("source").oninput();
+  };
+
+  // Split long text at paragraph breaks into chunks of at most CHUNK characters.
+  function split(text) {
+    const paras = text.replace(/\r\n/g, "\n").split(/\n\s*\n/);
+    const chunks = []; let cur = "";
+    for (let p of paras) {
+      while (p.length > CHUNK) {               // a single huge paragraph: cut at a sentence end
+        let cut = p.lastIndexOf(". ", CHUNK); if (cut < CHUNK / 2) cut = CHUNK;
+        if (cur) { chunks.push(cur); cur = ""; }
+        chunks.push(p.slice(0, cut + 1)); p = p.slice(cut + 1).trim();
+      }
+      if (cur && cur.length + p.length + 2 > CHUNK) { chunks.push(cur); cur = ""; }
+      cur = cur ? cur + "\n\n" + p : p;
+    }
+    if (cur.trim()) chunks.push(cur);
+    return chunks;
+  }
+
+  // ---------- translate ----------
+  $("go").onclick = async () => {
+    const text = $("source").value.trim();
+    if (!text) return;
+    const chunks = split(text);
+    markdown = ""; render();
+    setBusy(true);
+    controller = new AbortController();
+    let previous = "";
+    try {
+      for (let i = 0; i < chunks.length; i++) {
+        setStatus(chunks.length > 1 ? `正在翻译第 ${i + 1} / ${chunks.length} 部分…` : "正在翻译…");
+        const before = markdown.length;
+        const ok = await translateChunk(chunks[i], previous, i + 1, chunks.length);
+        previous = markdown.slice(before);
+        if (!ok) return;
+        if (i < chunks.length - 1) { markdown += "\n\n"; render(); }
+      }
+      setStatus("完成。");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  async function translateChunk(text, previous, n, total) {
+    let r;
+    try {
+      r = await fetch(API + "/api/translate", {
+        method: "POST", signal: controller.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code, text, previous,
+          sourceLang: $("lang").value,
+          bilingual: $("bilingual").checked,
+          notes: $("notes").checked,
+        }),
+      });
+    } catch (e) {
+      setStatus(e.name === "AbortError" ? "已停止。" : "无法连接服务器。", e.name !== "AbortError");
+      return false;
+    }
+    if (!r.ok) {
+      const data = await r.json().catch(() => ({}));
+      setStatus((total > 1 ? `第 ${n} 部分：` : "") + (data.error || "出错了"), true);
+      if (r.status === 401) { localStorage.removeItem("tr_code"); }
+      return false;
+    }
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", ok = true;
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
+          if (!line.trim()) continue;
+          const ev = JSON.parse(line);
+          if (ev.t) { markdown += ev.t; render(); }
+          else if (ev.s === "thinking") setStatus((total > 1 ? `第 ${n} / ${total} 部分：` : "") + "正在理解原文…");
+          else if (ev.error) { setStatus(ev.error, true); ok = false; }
+          else if (ev.done) $("who").firstChild && ($("who").firstChild.textContent =
+              $("who").firstChild.textContent.replace(/今日剩余 \d+ 次/, `今日剩余 ${ev.remaining} 次`));
+        }
+      }
+    } catch (e) {
+      setStatus(e.name === "AbortError" ? "已停止。" : "连接中断。", e.name !== "AbortError");
+      return false;
+    }
+    return ok;
+  }
+
+  $("stop").onclick = () => controller && controller.abort();
+
+  function setBusy(b) {
+    $("go").disabled = b;
+    $("stop").classList.toggle("hidden", !b);
+    $("copy").disabled = $("download").disabled = b || !markdown;
+  }
+  function setStatus(msg, isError) {
+    $("status").textContent = msg;
+    $("status").className = "status" + (isError ? " error" : "");
+  }
+
+  // ---------- output ----------
+  // A tiny, safe Markdown renderer: headings, quotes, bold, italics, paragraphs.
+  function esc(s) { return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+  function inline(s) {
+    return esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  }
+  function render() {
+    const out = [];
+    for (const block of markdown.split(/\n\s*\n/)) {
+      const b = block.trim(); if (!b) continue;
+      const h = b.match(/^(#{1,6})\s+(.*)$/s);
+      if (h) out.push(`<h${Math.min(h[1].length + 1, 4)}>${inline(h[2])}</h${Math.min(h[1].length + 1, 4)}>`);
+      else if (b.startsWith(">")) out.push(`<blockquote>${inline(b.replace(/^>\s?/gm, "")).replace(/\n/g, "<br>")}</blockquote>`);
+      else out.push(`<p>${inline(b).replace(/\n/g, "<br>")}</p>`);
+    }
+    const box = $("output");
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.innerHTML = out.join("");
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  }
+
+  $("copy").onclick = async () => {
+    await navigator.clipboard.writeText(markdown);
+    setStatus("已复制。");
+  };
+  $("download").onclick = () => {
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "译文-" + new Date().toISOString().slice(0, 10) + ".md";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+})();
+</script>
+</body>
+</html>

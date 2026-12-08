@@ -1,0 +1,30 @@
+# Cloudflare Worker settings. Secrets (ANTHROPIC_API_KEY, ACCESS_CODES) are NOT
+# written here: add them in the Cloudflare dashboard as encrypted variables.
+name = "academic-translation"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+keep_vars = true
+
+[observability]
+enabled = true
+
+# Daily counters. Replace the id with the one Cloudflare shows after you
+# create a KV namespace (Storage & Databases → KV → Create).
+[[kv_namespaces]]
+binding = "USAGE"
+id = "PASTE_YOUR_KV_NAMESPACE_ID_HERE"
+
+[vars]
+# Which web pages may call this Worker (your GitHub Pages address, no trailing slash).
+ALLOWED_ORIGINS = "https://YOUR-GITHUB-NAME.github.io"
+# Model and thinking effort. claude-opus-5-5 is stronger but about 2x the price.
+MODEL = "claude-sonnet-5-5"
+EFFORT = "medium"
+# Limits
+DAILY_REQUESTS_PER_USER = "30"
+DAILY_BUDGET_USD = "3"
+MAX_INPUT_CHARS = "20000"
+# Prices of MODEL in USD per million tokens, used only to estimate the daily budget.
+PRICE_INPUT_PER_MTOK = "2"
+PRICE_OUTPUT_PER_MTOK = "10"
