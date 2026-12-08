@@ -58,9 +58,15 @@
   #chapters label { display: flex; gap: 8px; font-size: 14px; padding: 2px 0; }
   #chapters .len { color: var(--muted); margin-left: auto; white-space: nowrap; }
   .warn { color: var(--warn); font-size: 14px; }
+  #dropzone { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    background: color-mix(in srgb, var(--bg) 85%, transparent); pointer-events: none; }
+  #dropzone div { border: 3px dashed var(--accent); border-radius: 16px; padding: 48px 64px; font-size: 22px;
+    color: var(--accent); background: var(--panel); text-align: center; }
+  #dropzone small { display: block; font-size: 14px; color: var(--muted); margin-top: 8px; }
 </style>
 </head>
 <body>
+<div id="dropzone" class="hidden"><div>松开鼠标，打开这个文件<small>PDF / EPUB / TXT / MD · 只在你的浏览器里读取，不会上传</small></div></div>
 <header>
   <div>
     <h1>学术翻译</h1>
@@ -124,7 +130,7 @@
           <h2>原文</h2>
           <span class="hint" id="count">0 字符</span>
         </div>
-        <textarea id="source" placeholder="把要翻译的段落、文章或章节粘贴在这里，或者打开 PDF / EPUB 文件。长文会自动按段落分批翻译。"></textarea>
+        <textarea id="source" placeholder="把要翻译的段落、文章或章节粘贴在这里，或者直接把 PDF / EPUB 文件拖到网页上。长文会自动按段落分批翻译。"></textarea>
         <div class="hint" id="estimate"></div>
         <div class="row">
           <button id="go">翻译</button>
@@ -209,10 +215,39 @@
   }
 
   // ---------- files: PDF / EPUB / TXT ----------
-  $("file").onchange = async () => {
+  $("file").onchange = () => {
     const f = $("file").files[0];
     $("file").value = "";
+    if (f) loadFile(f);
+  };
+
+  // Drag a file anywhere onto the page to open it (it is read in the browser, not uploaded).
+  let dragDepth = 0;
+  const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+  window.addEventListener("dragenter", (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    if (++dragDepth === 1 && !$("app").classList.contains("hidden")) $("dropzone").classList.remove("hidden");
+  });
+  window.addEventListener("dragover", (e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
+  window.addEventListener("dragleave", (e) => {
+    if (!hasFiles(e)) return;
+    if (--dragDepth <= 0) { dragDepth = 0; $("dropzone").classList.add("hidden"); }
+  });
+  window.addEventListener("drop", (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    $("dropzone").classList.add("hidden");
+    if ($("app").classList.contains("hidden")) return;   // not logged in yet
+    const f = e.dataTransfer.files[0];
     if (!f) return;
+    if (!/\.(pdf|epub|txt|md)$/i.test(f.name)) { setStatus("只支持 PDF、EPUB、TXT、MD 文件。", true); return; }
+    if ($("go").disabled) { setStatus("正在翻译中，请等这次完成或先停止。", true); return; }
+    loadFile(f);
+  });
+
+  async function loadFile(f) {
     const name = f.name.toLowerCase();
     doc = null;
     $("docPanel").classList.add("hidden");
@@ -266,7 +301,7 @@
       const msg = /password/i.test(e && e.name || "") ? "这个 PDF 有密码保护，无法读取。" : (e.message || "读取文件失败。");
       setStatus(msg, true);
     }
-  };
+  }
 
   function fillPdf() {
     if (!doc || doc.kind !== "pdf") return;
