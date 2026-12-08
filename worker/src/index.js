@@ -42,9 +42,12 @@ export default {
 function parseCodes(env) {
   // ACCESS_CODES secret looks like: "alice:sunflower-42, bob:quiet-river-7"
   const map = new Map();
-  for (const pair of (env.ACCESS_CODES || "").split(",")) {
+  // Tolerant of Chinese punctuation, quotes, spaces and line breaks.
+  const raw = (env.ACCESS_CODES || "").replace(/[\u201c\u201d"'`]/g, "").replace(/\uff1a/g, ":");
+  for (const pair of raw.split(/[,\uff0c;\uff1b\n]+/)) {
     const i = pair.indexOf(":");
     if (i > 0) map.set(pair.slice(i + 1).trim(), pair.slice(0, i).trim());
+    else if (pair.trim()) map.set(pair.trim(), pair.trim()); // a bare code also works
   }
   return map;
 }
@@ -56,7 +59,8 @@ async function checkCode(code, ip, env) {
 
   const codes = parseCodes(env);
   let name = null;
-  for (const [c, n] of codes) if (typeof code === "string" && safeEqual(code.trim(), c)) name = n;
+  const typed = typeof code === "string" ? code.trim().replace(/^.*[:\uff1a]/, "") : "";
+  for (const [c, n] of codes) if (typed && safeEqual(typed, c)) name = n;
   if (!name) {
     await env.USAGE.put(failKey, String(fails + 1), { expirationTtl: 3600 });
     return { error: "访问码不正确。", status: 401 };
