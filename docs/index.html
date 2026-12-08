@@ -7,6 +7,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
 <script src="config.js"></script>
+<script src="vendor/jszip.min.js"></script>
 <style>
   :root {
     --bg: #f7f5f0; --panel: #ffffff; --ink: #222; --muted: #6b665c;
@@ -51,6 +52,12 @@
   .error { color: var(--warn); }
   .hint { font-size: 13px; color: var(--muted); }
   .hidden { display: none !important; }
+  #docPanel { margin: 0 0 16px; }
+  #docPanel .row input[type=number] { width: 90px; }
+  #chapters { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; margin-top: 6px; }
+  #chapters label { display: flex; gap: 8px; font-size: 14px; padding: 2px 0; }
+  #chapters .len { color: var(--muted); margin-left: auto; white-space: nowrap; }
+  .warn { color: var(--warn); font-size: 14px; }
 </style>
 </head>
 <body>
@@ -86,10 +93,30 @@
       <label><input type="checkbox" id="bilingual"> 原文 / 译文对照</label>
       <label><input type="checkbox" id="notes" checked> 附术语与译者说明</label>
       <label class="ghost-file">
-        <input type="file" id="file" accept=".txt,.md,text/plain" class="hidden">
-        <button type="button" class="ghost" onclick="document.getElementById('file').click()">打开 .txt / .md 文件</button>
+        <input type="file" id="file" accept=".pdf,.epub,.txt,.md,application/pdf,application/epub+zip,text/plain" class="hidden">
+        <button type="button" class="ghost" onclick="document.getElementById('file').click()">打开文件（PDF / EPUB / TXT）</button>
       </label>
     </div>
+
+    <section id="docPanel" class="card hidden">
+      <div class="panel-head"><h2 id="docName"></h2><span class="hint" id="docInfo"></span></div>
+      <div id="pdfControls" class="hidden">
+        <div class="row">
+          <label>从第 <input type="number" id="pFrom" min="1" value="1"> 页</label>
+          <label>到第 <input type="number" id="pTo" min="1" value="1"> 页</label>
+          <label><input type="checkbox" id="pMarks" checked> 插入页码标记 [p. ]</label>
+          <span class="hint">按 PDF 阅读器里的页序（第 1 页 = 文件第一页）。</span>
+        </div>
+      </div>
+      <div id="epubControls" class="hidden">
+        <div class="row"><span class="hint">勾选要翻译的章节：</span>
+          <button type="button" class="ghost" id="chAll">全选</button>
+          <button type="button" class="ghost" id="chNone">全不选</button></div>
+        <div id="chapters"></div>
+      </div>
+      <div class="warn" id="docWarn"></div>
+      <div class="hint">提取的文字已放进下面的原文框，翻译前请快速检查：页眉页脚、脚注位置、断行。可以直接在框里删改。</div>
+    </section>
 
     <div class="grid">
       <div class="card">
@@ -97,7 +124,8 @@
           <h2>原文</h2>
           <span class="hint" id="count">0 字符</span>
         </div>
-        <textarea id="source" placeholder="把要翻译的段落、文章或章节粘贴在这里。长文会自动按段落分批翻译。"></textarea>
+        <textarea id="source" placeholder="把要翻译的段落、文章或章节粘贴在这里，或者打开 PDF / EPUB 文件。长文会自动按段落分批翻译。"></textarea>
+        <div class="hint" id="estimate"></div>
         <div class="row">
           <button id="go">翻译</button>
           <button id="stop" class="ghost hidden">停止</button>
@@ -115,7 +143,7 @@
         <div id="output"></div>
       </div>
     </div>
-    <p class="hint">提示：PDF 请先复制文字再粘贴，并检查换行与连字符。译文由 AI 生成，引用前请对照原文核对。每人每天有次数上限，长文每一批算一次。</p>
+    <p class="hint">提示：PDF 和 EPUB 的文字在你自己的浏览器里提取，文件不会上传。扫描版 PDF 没有文字层，需要先做 OCR。译文由 AI 生成，引用前请对照原文核对。每人每天有次数上限，长文每一批算一次。</p>
   </section>
 </main>
 
@@ -127,6 +155,8 @@
   let code = localStorage.getItem("tr_code") || "";
   let markdown = "";
   let controller = null;
+  let remaining = null;
+  let doc = null;            // { kind: "pdf", pages } or { kind: "epub", chapters }
 
   // ---------- login ----------
   async function login(c) {
@@ -152,10 +182,11 @@
       $("loginStatus").className = "status error";
     }
   }
-  function showWho(name, remaining) {
+  function showWho(name, rem) {
+    remaining = rem; estimate();
     $("who").innerHTML = "";
     const span = document.createElement("span");
-    span.textContent = `${name} · 今日剩余 ${remaining} 次 · `;
+    span.textContent = `${name} · 今日剩余 ${rem} 次 · `;
     const out = document.createElement("a");
     out.href = "#"; out.textContent = "退出";
     out.onclick = (e) => { e.preventDefault(); localStorage.removeItem("tr_code"); location.reload(); };
@@ -165,13 +196,107 @@
   if (code) login(code);
 
   // ---------- input ----------
-  $("source").oninput = () => { $("count").textContent = $("source").value.length + " 字符"; };
+  $("source").oninput = () => { $("count").textContent = $("source").value.length + " 字符"; estimate(); };
+  function estimate() {
+    const t = $("source").value.trim();
+    if (!t) { $("estimate").textContent = ""; return; }
+    const n = split(t).length;
+    let msg = `约 ${n} 批（每批算一次）`;
+    if (remaining !== null) msg += ` · 今日剩余 ${remaining} 次`;
+    if (remaining !== null && n > remaining) msg += ` · 超出今日剩余次数，只会译完前 ${remaining} 批，建议缩小范围`;
+    $("estimate").textContent = msg;
+    $("estimate").className = remaining !== null && n > remaining ? "warn" : "hint";
+  }
+
+  // ---------- files: PDF / EPUB / TXT ----------
   $("file").onchange = async () => {
     const f = $("file").files[0];
+    $("file").value = "";
     if (!f) return;
-    $("source").value = await f.text();
-    $("source").oninput();
+    const name = f.name.toLowerCase();
+    doc = null;
+    $("docPanel").classList.add("hidden");
+    $("pdfControls").classList.add("hidden");
+    $("epubControls").classList.add("hidden");
+    $("docWarn").textContent = "";
+    try {
+      if (name.endsWith(".pdf") || f.type === "application/pdf") {
+        setStatus("正在读取 PDF…");
+        const ex = await import("./extract.js");
+        const pages = await ex.extractPdf(f, (i, n) => setStatus(`正在读取 PDF：${i} / ${n} 页`));
+        doc = { kind: "pdf", pages };
+        $("docName").textContent = f.name;
+        $("docInfo").textContent = `共 ${pages.length} 页`;
+        $("pFrom").max = $("pTo").max = pages.length;
+        $("pFrom").value = 1;
+        $("pTo").value = pages.length;
+        $("pdfControls").classList.remove("hidden");
+        $("docPanel").classList.remove("hidden");
+        fillPdf();
+        setStatus("");
+      } else if (name.endsWith(".epub") || f.type === "application/epub+zip") {
+        setStatus("正在读取 EPUB…");
+        const ex = await import("./extract.js");
+        const chapters = await ex.extractEpub(f);
+        if (!chapters.length) throw new Error("这个 EPUB 里没有找到文字（可能有 DRM 加密）。");
+        doc = { kind: "epub", chapters };
+        $("docName").textContent = f.name;
+        $("docInfo").textContent = `共 ${chapters.length} 个部分`;
+        const box = $("chapters");
+        box.innerHTML = "";
+        chapters.forEach((c, i) => {
+          const lab = document.createElement("label");
+          const cb = document.createElement("input");
+          cb.type = "checkbox"; cb.dataset.i = i; cb.onchange = fillEpub;
+          const title = document.createElement("span"); title.textContent = c.title;
+          const len = document.createElement("span"); len.className = "len"; len.textContent = c.text.length.toLocaleString() + " 字符";
+          lab.append(cb, title, len);
+          box.append(lab);
+        });
+        $("epubControls").classList.remove("hidden");
+        $("docPanel").classList.remove("hidden");
+        fillEpub();
+        setStatus("请勾选要翻译的章节。");
+      } else {
+        $("source").value = await f.text();
+        $("source").oninput();
+      }
+    } catch (e) {
+      console.error(e);
+      const msg = /password/i.test(e && e.name || "") ? "这个 PDF 有密码保护，无法读取。" : (e.message || "读取文件失败。");
+      setStatus(msg, true);
+    }
   };
+
+  function fillPdf() {
+    if (!doc || doc.kind !== "pdf") return;
+    const total = doc.pages.length;
+    let from = Math.max(1, Math.min(total, Number($("pFrom").value) || 1));
+    let to = Math.max(from, Math.min(total, Number($("pTo").value) || total));
+    const sel = doc.pages.slice(from - 1, to);
+    const marks = $("pMarks").checked;
+    $("source").value = sel.filter((p) => p.text.trim())
+      .map((p) => (marks ? `[p. ${p.label}]\n\n` : "") + p.text).join("\n\n");
+    $("source").oninput();
+    // Pages with (almost) no text are probably scanned images.
+    const empty = sel.filter((p) => p.text.replace(/\s/g, "").length < 20);
+    const w = $("docWarn");
+    if (empty.length === sel.length) {
+      w.textContent = "所选页面没有可提取的文字，这很可能是扫描版 PDF。请先用 OCR（如 Adobe Acrobat、ABBYY 或 macOS 预览的“实况文本”）转成带文字层的 PDF，再打开。";
+    } else if (empty.length > Math.max(2, sel.length * 0.2)) {
+      w.textContent = `有 ${empty.length} 页没有文字（如第 ${empty.slice(0, 8).map((p) => p.label).join("、")} 页），可能是扫描页或图片页，这些页会被跳过。`;
+    } else w.textContent = "";
+  }
+  $("pFrom").onchange = $("pTo").onchange = $("pMarks").onchange = fillPdf;
+
+  function fillEpub() {
+    if (!doc || doc.kind !== "epub") return;
+    const picked = [...$("chapters").querySelectorAll("input:checked")].map((cb) => doc.chapters[cb.dataset.i]);
+    $("source").value = picked.map((c) => c.text).join("\n\n");
+    $("source").oninput();
+  }
+  $("chAll").onclick = () => { $("chapters").querySelectorAll("input").forEach((cb) => (cb.checked = true)); fillEpub(); };
+  $("chNone").onclick = () => { $("chapters").querySelectorAll("input").forEach((cb) => (cb.checked = false)); fillEpub(); };
 
   // Split long text at paragraph breaks into chunks of at most CHUNK characters.
   function split(text) {
@@ -253,8 +378,11 @@
           if (ev.t) { markdown += ev.t; render(); }
           else if (ev.s === "thinking") setStatus((total > 1 ? `第 ${n} / ${total} 部分：` : "") + "正在理解原文…");
           else if (ev.error) { setStatus(ev.error, true); ok = false; }
-          else if (ev.done) $("who").firstChild && ($("who").firstChild.textContent =
-              $("who").firstChild.textContent.replace(/今日剩余 \d+ 次/, `今日剩余 ${ev.remaining} 次`));
+          else if (ev.done) {
+            remaining = ev.remaining;
+            if ($("who").firstChild) $("who").firstChild.textContent =
+              $("who").firstChild.textContent.replace(/今日剩余 \d+ 次/, `今日剩余 ${ev.remaining} 次`);
+          }
         }
       }
     } catch (e) {

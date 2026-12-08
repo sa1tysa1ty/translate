@@ -12,6 +12,7 @@
 | 位置 | 作用 |
 |---|---|
 | `docs/index.html`、`docs/config.js` | 网页本身 |
+| `docs/extract.js`、`docs/vendor/` | 在浏览器里读取 PDF / EPUB（pdf.js、JSZip，文件不上传） |
 | `worker/src/index.js` | 中转服务：查访问码、限额、调用 Claude |
 | `worker/src/prompt.js` | 翻译规则和推荐译名表（从你的翻译 skill 改写） |
 | `worker/wrangler.toml` | 中转服务的设置：模型、每日上限等 |
@@ -50,12 +51,12 @@
    - **Root directory**（在高级设置里）：填 `worker`
    - Build command 留空，Deploy command 保持 `npx wrangler deploy`
    - 点 **Deploy**，等一两分钟到显示成功。
-5. **放入密钥**：进入这个 Worker → **Settings → Variables and Secrets → Add**，类型选 **Secret**，添加两项：
+5. **放入密钥**：进入这个 Worker → **Settings → Variables and Secrets → Add**，类型选 **Secret**，添加两项（注意：不要加在 **Settings → Build** 下面的 “Variables and secrets” 里，那是构建用的，服务运行时读不到）：
    - `ANTHROPIC_API_KEY`：粘贴第 1 步的密钥
    - `ACCESS_CODES`：给每位朋友一个名字和访问码，格式 `名字:访问码`，用英文逗号隔开，例如
      `marin:my-own-code-81, lin:sunflower-42, chen:quiet-river-7`
      访问码请自己编，长一点、不要重复。以后加人或取消某人，就改这一项。
-6. 在 Worker 的概览页找到它的网址，类似 `https://academic-translation.xxxx.workers.dev`，复制下来。在浏览器打开 `这个网址/api/health`，看到 `{"ok":true}` 就说明中转服务在运行。
+6. 如果概览页显示 “No URLs enabled”：进入 **Settings → Domains & Routes**，把 **workers.dev** 一行点 **Enable**。然后在概览页找到它的网址，类似 `https://academic-translation.xxxx.workers.dev`，复制下来。在浏览器打开 `这个网址/api/health`，看到 `{"ok":true}` 就说明中转服务在运行。
 
 ## 第 4 步：发布网页（约 5 分钟）
 
@@ -81,6 +82,14 @@
 ## 费用估算（Sonnet 5.5，2026 年 12 月价格：输入 2 美元、输出 10 美元 / 百万 token）
 
 一批约 8,000 个英文字符（约 1,300 词），大约花 0.04–0.08 美元；一篇 1 万词的论文约 0.3–0.6 美元。默认每天 3 美元封顶，所以最坏情况一个月约 90 美元，再加上 Console 里的月度上限兜底。
+
+## PDF 和 EPUB
+
+- 点“打开文件”选 PDF 或 EPUB，文字在朋友自己的浏览器里提取，文件不会上传，也不额外花钱。
+- PDF：可选页码范围，默认在每页开头插入 `[p. N]`。N 用的是 PDF 自带的页码标签，没有标签时就是文件里的第几页，可能和印刷页码不同，必要时手动改。
+- 扫描版 PDF 没有文字层，网页会提示先做 OCR，不会乱猜内容。
+- EPUB：列出各章，勾选要翻译的章节。有 DRM 加密的电子书读不出来。
+- 提取后的文字在原文框里，可以先删掉页眉、目录等再翻译。原文框下方会显示要分几批、今天还剩几次。
 
 ## 需要注意
 
